@@ -1,0 +1,51 @@
+﻿# Python 运行时缓存
+__pycache__/
+*.py[cod]
+*$py.class
+
+# 虚拟环境
+.venv/
+venv/
+env/
+
+# 测试 / 类型检查缓存
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+
+# Jupyter
+.ipynb_checkpoints/
+
+# 运行时产物
+*.log
+*.pid
+*.tmp
+
+# 密钥与私有配置（绝对不要提交）
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+secrets.*
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+
+# 系统文件
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# 大文件
+*.mp4
+*.zip
+*.7z
+*.pdf
+
+# 本地一键提交脚本（不上传）
+commit.bat
+commit.ps1
