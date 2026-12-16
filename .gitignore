@@ -1,28 +1,55 @@
-﻿# Python 运行时缓存
+# ============================================================
+#  2026 深度学习绘蓝杯 B 组 —— 蝴蝶图像分类
+#  .gitignore
+#  目标：仓库里只放代码 + 小文件（权重、文档、脚本），
+#        数据缓存与原始数据集不随 git 上传（它们可以由原始数据重建）
+# ============================================================
+
+# ----- Python 运行时缓存 -----
 __pycache__/
 *.py[cod]
 *$py.class
-
-# 虚拟环境
-.venv/
-venv/
-env/
-
-# 测试 / 类型检查缓存
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 .coverage
-
-# Jupyter
 .ipynb_checkpoints/
 
-# 运行时产物
+# ----- 虚拟环境 -----
+.venv/
+venv/
+env/
+
+# ----- 数据缓存（体积大，首次运行会自动从原始图片重建）-----
+dataset/*.npz
+dataset/npy64/
+
+# ----- 原始数据集（由赛方提供，不随代码上传）-----
+competition/dataset/*
+!competition/dataset/test.txt
+dataset/butterfly/
+dataset/butterfly_*/
+data/butterfly/
+
+# ----- 备份与本地实验中间产物 -----
+_backup_*/
+_backup_*
+*.zip
+*.7z
+*.7z.*
+*.mp4
+*.pdf
+
+# ----- 日志 / 临时文件 -----
 *.log
 *.pid
 *.tmp
+tempCodeRunnerFile.py
+Thumbs.db
+Desktop.ini
+.DS_Store
 
-# 密钥与私有配置（绝对不要提交）
+# ----- 密钥与私有配置（绝对不要提交）-----
 .env
 .env.*
 !.env.example
@@ -30,22 +57,11 @@ env/
 *.pem
 secrets.*
 
-# 编辑器
-.vscode/
+# ----- 编辑器 -----
+# 注意：.vscode/ 不忽略，评审可按 readme 的说明用 VS Code F5 直接运行
 .idea/
 *.swp
 
-# 系统文件
-Thumbs.db
-Desktop.ini
-.DS_Store
-
-# 大文件
-*.mp4
-*.zip
-*.7z
-*.pdf
-
-# 本地一键提交脚本（不上传）
+# ----- 本地一键提交脚本（不上传）-----
 commit.bat
 commit.ps1
