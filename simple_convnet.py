@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """test2.py 里的模型部分（原样搬出来，方便网页演示 import，不会触发训练）
 
-来源：test2_未读.py 第 83~565 行
+来源：test2.py 第 83~565 行
 改动：只加了这个文件头 + 末尾的 save_network / load_network 两个函数，
       网络结构、初始化、BN/卷积/池化实现和 test2.py 完全一致。
 """
