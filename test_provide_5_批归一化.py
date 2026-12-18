@@ -4,7 +4,7 @@ sys.path.append(os.pardir)
 from dataset.butterfly import load_butterfly
 from collections import OrderedDict
 
-from common.util import im2col,col2im
+from my_im2col import im2col,col2im
 
 def affine(w,b,x):
      ##负责算输出的矩阵神经##
@@ -285,6 +285,44 @@ class Pooling:
 # • hidden_size―隐藏层（全连接）的神经元数量
 # • output_size―输出层（全连接）的神经元数量
 # • weitght_int_std―初始化时权重的标准差
+class BatchNorm:
+    ##批归一化，防止梯度消失##
+    def __init__(self,gamma,beta,momentum=0.9,eps=1e-5):
+        self.gamma=gamma
+        self.beta=beta
+        self.momentum=momentum
+        self.eps=eps
+        self.running_mean=None
+        self.running_var=None
+        self.training=False
+        self.dgamma=None
+        self.dbeta=None
+
+    def forward(self,x):
+        N,C,H,W=x.shape
+        if self.training:
+            m=x.mean(axis=(0,2,3))
+            v=x.var(axis=(0,2,3))
+            self.inv_std=1.0/np.sqrt(v+self.eps)
+            self.xhat=(x-m.reshape(1,C,1,1))*self.inv_std.reshape(1,C,1,1)
+            self.running_mean=self.momentum*self.running_mean+(1-self.momentum)*m
+            self.running_var=self.momentum*self.running_var+(1-self.momentum)*v*N(N-1)
+        else:  
+            self.xhat=(x-self.running_mean.reshape(1,C,1,1))/np.sqrt(self.running_var.reshape(1,C,1,1)+self.eps)
+
+        return self.gamma.reshape(1,C,1,1)*self.xhat+self.beta.reshape(1,C,1,1)
+
+    def backward(self,dout):
+        N=dout.shape[0]*dout.shape[2]*dout.shape[3]
+        self.dgamma=(dout*self.xhat).sum(axis=(0,2,3))
+        self.dbeta=dout.sum(axis=(0,2,3))
+        dxhat=dout*self.gamma.reshape(1,-1,1,1)
+        dx=(self.inv_std.reshape(1,-1,1,1)/N)*(N*dxhat-dxhat.sum(axis=(0,2,3)).reshape(1,-1,1,1)
+        -self.xhat*(dxhat*self.xhat).sum(axis=(0,2,3)).reshape(1,-1,1,1))
+        return dx
+
+
+
 class Momentum:
     ##用动量式，可以加快梯度下降的速度，防止陷入局部最优解##
     def __init__(self,lr=0.01,momentum=0.9):
@@ -340,6 +378,12 @@ class  SimpleConvNet:
         fan_in_5=hidden_size
         self.params['w5']=np.random.randn(hidden_size,output_size)*np.sqrt(1.0/fan_in_5)
         self.params['b5']=np.zeros(output_size)
+        self.params['g1']=np.ones(filter_num,dtype=np.float32)
+        self.params['bet1']=np.zeros(filter_num,dtype=np.float32)
+        self.params['g2']=np.ones(filter_num,dtype=np.float32)
+        self.params['bet2']=np.zeros(filter_num,dtype=np.float32)
+        self.params['g3']=np.ones(filter_num,dtype=np.float32)
+        self.params['bet3']=np.zeros(filter_num,dtype=np.float32)
         ##统一成 float32：必须在建 layers 之前做，否则层里存的还是旧数组##
         for k_1 in self.params:
             self.params[k_1]=self.params[k_1].astype(np.float32)
@@ -347,12 +391,15 @@ class  SimpleConvNet:
         self.layers=OrderedDict()
         ##按顺序计入特殊字典，方便后续可按顺序调用##  ##卷积层、池化层、全连接层、激活层、损失层##
         self.layers['Conv1']=Convolution(self.params['w1'],self.params['b1'],conv_param['stride'],conv_param['pad'])
+        self.layers['BN1']=BatchNorm(self.params['g1'],self.params['bet1'])
         self.layers['Relu1']=Relu()
         self.layers['Pool1']=Pooling(pool_h=2,pool_w=2,stride=2)##为什么池化层不需要填充
         self.layers['Conv2']=Convolution(self.params['w2'],self.params['b2'],conv_param['stride'],conv_param['pad'])
+        self.layers['BN2']=BatchNorm(self.params['g2'],self.params['bet2'])
         self.layers['Relu2']=Relu()
         self.layers['Pool2']=Pooling(pool_h=2,pool_w=2,stride=2)
         self.layers['Conv3']=Convolution(self.params['w3'],self.params['b3'],conv_param['stride'],conv_param['pad'])
+        self.layers['BN3']=BatchNorm(self.params['g3'],self.params['bet3'])
         self.layers['Relu3']=Relu()
         self.layers['Pool3']=Pooling(pool_h=2,pool_w=2,stride=2)
         self.layers['Affine1']=Affine(self.params['w4'],self.params['b4'])  # ←【改5】层链改成：Pool2→Conv3→Relu3→Pool3→Affine1(w4,b4)→Relu→Affine2(w5,b5)
@@ -360,14 +407,16 @@ class  SimpleConvNet:
         self.layers['Affine2']=Affine(self.params['w5'],self.params['b5'])
         self.last_layer=Softmaxwithloss()
 
-    def predict(self,x):
+    def predict(self,x,training=False):
         for layer in self.layers.values():
+            if hasattr(layer,'training'):
+                 layer.training=training
             x=layer.forward(x)
 
         return x
 
     def loss(self,x,t):
-        y=self.predict(x)
+        y=self.predict(x,trainint=True)
         return self.last_layer.forward(y,t)
 
      ###正确率的位置##
@@ -404,6 +453,12 @@ class  SimpleConvNet:
         grads['b4']=self.layers['Affine1'].db
         grads['w5']=self.layers['Affine2'].dw
         grads['b5']=self.layers['Affine2'].db
+        grads['g1']=self.layers['BN1'].dg
+        grads['bet1']=self.layers['BN1'].dbet
+        grads['g2']=self.layers['BN2'].dg
+        grads['bet2']=self.layers['BN2'].dbet
+        grads['g3']=self.layers['BN3'].dg
+        grads['bet3']=self.layers['BN3'].dbet
 
         return grads
 
@@ -505,41 +560,6 @@ plt.grid(alpha=0.3)
 plt.ylim(0,0.5)##原本为1.02  ylim
 plt.xlim(0,max(epoch_list)) ##把x的边界改为0到max——epoch##
 plt.tight_layout()
- 
-plt.savefig(r"A:\python\learning_curve.png",dpi=150)
-print("曲线已保存: A:\\python\\learning_curve.png")
 
-
-##大致修改路径：学习lv从0.1到0.01到0.015-->数据输入改变，卷积层增加-->数据增强-->数据 增强黑块变彩快，反转单独-->float从32变到64
-##-->批归一化与dropout-->初步成果
-##附录：lr=0.1时，训练会出现震荡
-##一开始使用的是lr=0.1，weight_init_std=0.01,还未进行优化
-##he初始化，防止权重极具递减，学习速率过慢##
-##lr=0.1后学习率提高，训练效果好##
-##修改顺序：输入-->卷积层数改变-->学习率改变-->数据增强
-##巡练集--验证集##
-##lr=0.1时，不加数据增强，三百次迭代，0.008 0.014694201747418586
-#                                   0.013 0.014694201747418586
-##lr=0.1，加数据增强，取三次平均值，第一次0.008 
-#                                       0.009928514694201748
-##第二次 训练集（前 10076 张）: 0.0149
-##测试集（全部 2518 张）:       0.0147
-##第三次 练集（前 10076 张）: 0.0131
-##测试集（全部 2518 张）:     0.0147
-##加了数据增强的三百次迭代平均正确率：训练：0.012
-##                             测试：0.013
-##未加数据增强的三百次迭代:
-##第二次：训练 0.0131
-##       测试 0.0147
-##第三次：训练 
-##       测试 
-##未加数据增强的三百次迭代平均正确率：训练：
-##                             测试：
-##未加数据增强时，跑6000次迭代训练正确率为0.8427
-##                          验证正确率为0.4361，显然过拟合，需优化
-##im2col 默认 float64 改为32速度和内存都得到优化，而正确率不变##
-##想在报告里写清楚的话：p=0.5，面积 2%~25%，长宽比 0.3~3.3，随机像素填充，这就是 Random Erasing 的标准参数。
-##数据增强启用前训练集（前 10076 张）: 0.3550
-##测试集（全部 2518 张）: 0.3086
-##数据增强启用后训练集（前 10076 张）: 0.2180
-##测试集（全部 2518 张）: 0.2033
+plt.savefig(os.path.join(os.path.dirname(os.path.abspath(__file__)), "learning_curve.png"), dpi=150)
+print("曲线已保存:", os.path.join(os.path.dirname(os.path.abspath(__file__)), "learning_curve.png"))

@@ -4,7 +4,7 @@ sys.path.append(os.pardir)
 from dataset.butterfly import load_butterfly
 from collections import OrderedDict
 
-from common.util import im2col,col2im
+from my_im2col import im2col,col2im
 
 def affine(w,b,x):
      ##负责算输出的矩阵神经##
@@ -303,7 +303,7 @@ class BatchNorm:
         if self.training:
             m=x.mean(axis=(0,2,3))
             v=x.var(axis=(0,2,3))
-            self.inv_std=10./np.sqrt(v+self.eps)
+            self.inv_std=1.0/np.sqrt(v+self.eps)
             self.xhat=(x-m.reshape(1,C,1,1))*self.inv_std.reshape(1,C,1,1)
             self.running_mean=self.momentum*self.running_mean+(1-self.momentum)*m
             self.running_var=self.momentum*self.running_var+(1-self.momentum)*v*N(N-1)
@@ -321,6 +321,24 @@ class BatchNorm:
         -self.xhat*(dxhat*self.xhat).sum(axis=(0,2,3)).reshape(1,-1,1,1))
         return dx
 
+class Dropout:
+    ##防止过拟合，随机丢弃部分神经元##
+      def __init__(self,ratio=0.3):
+          self.ratio=ratio
+          self.mask=None
+          self.training=False
+
+      def forward(self,x):
+          if (not self.training) or (self.ratio==0):
+              self.mask=None
+              return x
+          self.mask=(np.random.rand(*x.shape)>self.ratio).astype(x.dtype)/(1.0-self.ratio)
+          return x*self.mask
+
+      def backward(self,dout):
+          if self.mask is None:
+              return dout
+          return dout*self.mask
 
 
 class Momentum:
@@ -404,6 +422,7 @@ class  SimpleConvNet:
         self.layers['Pool3']=Pooling(pool_h=2,pool_w=2,stride=2)
         self.layers['Affine1']=Affine(self.params['w4'],self.params['b4'])  # ←【改5】层链改成：Pool2→Conv3→Relu3→Pool3→Affine1(w4,b4)→Relu→Affine2(w5,b5)
         self.layers['Relu4']=Relu()
+        self.layers['Dropout1']=Dropout(0.3)
         self.layers['Affine2']=Affine(self.params['w5'],self.params['b5'])
         self.last_layer=Softmaxwithloss()
 
@@ -561,5 +580,5 @@ plt.ylim(0,0.5)##原本为1.02  ylim
 plt.xlim(0,max(epoch_list)) ##把x的边界改为0到max——epoch##
 plt.tight_layout()
 
-plt.savefig(r"A:\python\learning_curve.png",dpi=150)
-print("曲线已保存: A:\\python\\learning_curve.png")
+plt.savefig(os.path.join(os.path.dirname(os.path.abspath(__file__)), "learning_curve.png"), dpi=150)
+print("曲线已保存:", os.path.join(os.path.dirname(os.path.abspath(__file__)), "learning_curve.png"))
