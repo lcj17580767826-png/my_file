@@ -1,0 +1,2 @@
+这是占位文件：正式评测时把同目录下的 test.txt 替换成 test 文件夹。
+competition\dataset\test\类别名\图片.jpg（结构、格式与 train 完全相同）。
